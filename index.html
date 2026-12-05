@@ -1,0 +1,894 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ASCII Forest Drive</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Mono:wght@400;700&display=swap">
+<style>
+/* Layout: full-bleed ASCII forest; status text top and bottom-left, settings card behind the hamburger bottom-left (full width on phones). Single dark look, same shell as the ASCII koi pond. */
+:root {
+  --bg: #04060e;
+  --hud: #7d8299;
+  --gold: #ffc337;
+  --rec: #ff3b3b;
+  --ink: #e8ebf5;
+  --ink-dim: rgba(232, 235, 245, .58);
+  --card: rgba(8, 10, 20, .78);
+  --edge: rgba(232, 235, 245, .14);
+  --accent: #ff7a3c;
+  --font-display: "Chakra Petch", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-data: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: dark;
+}
+html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+[hidden] { display: none !important; }   /* .panel and .nogl set display: grid, which would beat the hidden attribute */
+body { font-family: var(--font-data); color: var(--hud); }
+canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; touch-action: none; }
+canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.hud { position: fixed; font-size: 12px; line-height: 1.45; pointer-events: none; white-space: pre; }
+#hud-bl { left: 16px; bottom: calc(16px + 44px + 10px + env(safe-area-inset-bottom, 0px)); }
+#hud-tr { right: 12px; top: 10px; color: var(--gold); }
+#hud-tl { left: 12px; top: 10px; color: var(--rec); }
+
+.menu-btn {
+  position: fixed; left: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  width: 44px; height: 44px; display: grid; place-items: center; cursor: pointer;
+  background: var(--card); border: 1px solid var(--edge); border-radius: 12px; color: var(--ink);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+}
+.menu-btn:hover { border-color: var(--ink-dim); }
+.menu-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.menu-btn .bars { position: relative; width: 18px; height: 12px; }
+.menu-btn .bars span {
+  position: absolute; left: 0; width: 100%; height: 2px; border-radius: 2px; background: currentColor;
+  transition: transform .2s ease, opacity .2s ease, top .2s ease;
+}
+.menu-btn .bars span:nth-child(1) { top: 0; }
+.menu-btn .bars span:nth-child(2) { top: 5px; }
+.menu-btn .bars span:nth-child(3) { top: 10px; }
+.menu-btn[aria-expanded="true"] .bars span:nth-child(1) { top: 5px; transform: rotate(45deg); }
+.menu-btn[aria-expanded="true"] .bars span:nth-child(2) { opacity: 0; }
+.menu-btn[aria-expanded="true"] .bars span:nth-child(3) { top: 5px; transform: rotate(-45deg); }
+@media (prefers-reduced-motion: reduce) { .menu-btn .bars span { transition: none; } }
+
+.panel {
+  position: fixed; left: 16px; bottom: calc(16px + 44px + 8px + env(safe-area-inset-bottom, 0px));
+  max-height: calc(100% - 100px); overflow-y: auto;
+  width: min(320px, calc(100% - 32px));
+  display: grid; gap: 10px; padding: 14px;
+  background: var(--card); border: 1px solid var(--edge); border-radius: 12px; color: var(--ink);
+  font-family: var(--font-display);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+}
+.panel h1 { margin: 0; font-size: .95rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.field { display: grid; gap: 4px; }
+.field-label, .row label { font-family: var(--font-data); font-size: .68rem; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-dim); }
+.row { display: grid; grid-template-columns: 82px 1fr 64px; align-items: center; gap: 8px; }
+.row input[type="range"] { width: 100%; accent-color: var(--accent); min-width: 0; }
+.row output { font-family: var(--font-data); font-size: .72rem; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); }
+.panel input:focus-visible, .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 2px; border: 1px solid var(--edge); border-radius: 8px; background: rgba(255, 255, 255, .04); }
+.seg button {
+  font: 500 .8rem/1 var(--font-display); color: var(--ink-dim);
+  background: transparent; border: 0; border-radius: 6px; padding: 7px 6px; cursor: pointer;
+}
+.seg button:hover { color: var(--ink); }
+.seg button[aria-pressed="true"] { color: var(--bg); background: var(--accent); }
+.note { margin: 0; font-family: var(--font-data); font-size: .66rem; line-height: 1.5; color: var(--ink-dim); }
+
+@media (max-width: 480px) {
+  .panel { width: calc(100% - 32px); gap: 8px; padding: 12px; }
+}
+
+.hint {
+  position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  margin: 0; max-width: calc(100% - 92px); text-align: right;
+  font-family: var(--font-data); font-size: .7rem; letter-spacing: .04em; color: var(--ink-dim);
+  pointer-events: none; transition: opacity .6s ease;
+}
+.hint.gone { opacity: 0; }
+
+.nogl {
+  position: fixed; inset: 0; display: grid; place-items: center; padding: 16px;
+  text-align: center; color: var(--ink-dim); font-size: .95rem;
+}
+
+/* visit counter (functions/api/visits.js); hidden when the counter cannot be reached */
+.visits {
+  position: fixed; z-index: 20; pointer-events: none;
+  padding: 6px 12px; border-radius: 999px; font: 500 .76rem/1.2 system-ui, sans-serif;
+  color: rgba(255,255,255,.78); background: rgba(10,14,24,.55); border: 1px solid rgba(255,255,255,.14);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); font-variant-numeric: tabular-nums;
+}
+.visits { left: 16px; top: 16px; }
+@media (max-width: 520px) { .visits { font-size: .7rem; padding: 4px 10px; } }
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="A car driving a winding dirt road through a forest, seen from above and drawn in coloured ASCII letters. At night its headlights light the road and fireflies blink among the trees; by day birds fly over. Click to honk."></canvas>
+<div class="visits" id="visits" hidden></div>
+<div class="hud" id="hud-tl"></div>
+<div class="hud" id="hud-tr"></div>
+<div class="hud" id="hud-bl"></div>
+
+<button class="menu-btn" id="menu" type="button" aria-label="Settings" aria-expanded="false" aria-controls="panel">
+  <span class="bars" aria-hidden="true"><span></span><span></span><span></span></span>
+</button>
+
+<form class="panel" id="panel" autocomplete="off" hidden>
+  <h1>ASCII Forest Drive</h1>
+  <div class="field">
+    <span class="field-label" id="time-label">Time</span>
+    <div class="seg" role="group" aria-labelledby="time-label">
+      <button type="button" data-mode="night" aria-pressed="true">Night</button>
+      <button type="button" data-mode="day" aria-pressed="false">Day</button>
+      <button type="button" data-mode="auto" aria-pressed="false">Auto</button>
+    </div>
+  </div>
+  <div class="row"><label for="speed">Speed</label><input id="speed" type="range" min="0" max="120" step="10" value="40"><output for="speed" id="speed-v">40 km/h</output></div>
+  <div class="row"><label for="cell">Cell size</label><input id="cell" type="range" min="0" max="4" step="1" value="1"><output for="cell" id="cell-v">5 px</output></div>
+  <div class="field">
+    <span class="field-label" id="cap-label">Capture</span>
+    <div class="seg" role="group" aria-labelledby="cap-label">
+      <button type="button" id="shot">Screenshot</button>
+      <button type="button" id="rec" aria-pressed="false">Record</button>
+    </div>
+  </div>
+  <p class="note">Click: honk. The high beams flash and the fireflies (night) or birds (day) near the click scatter. Keys: D night / day / auto · + / - speed · H cell size · S screenshot · V record · Space pause · R restart.</p>
+</form>
+
+<p class="hint" id="hint">Click to honk</p>
+
+<div class="nogl" id="nogl" hidden>This page needs WebGL. Turn on hardware acceleration in your browser, then reload.</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+// SIM-START: the simulation. Plain JavaScript (no THREE, no DOM), so checks/sim-check.mjs can cut it out and run it.
+// The Python terminal version ports this block line for line; keep the two in step. World units are metres:
+// x runs across, y runs forward along the drive.
+const TAU = Math.PI * 2;
+const MODES = ['night', 'day', 'auto'];
+const WORLD_H = 60;                      // the view is 60 m tall; its width follows the screen
+const ROAD_W = 9, CAR_L = 7, CAR_W = 3.6;
+const ROAD_AMP = [30, 6], ROAD_FREQ = [0.012, 0.036];
+const SPEED_MAX = 120, SPEED_STEP = 10, DEFAULT_SPEED = 40;   // km/h
+const STEER = 8, CTE_GAIN = 2;           // heading follows the tangent; the cross-track term pulls back to the centre
+const CAM_LEAD = 0.32;                   // the car sits 32% up from the bottom of the view
+const CYCLE = 80;                        // auto: night 0-20 s, dawn 20-30, day 30-60, dusk 60-70, night 70-80
+const HEADLIGHT_DARK = 0.55;             // headlights are on while the light level is below this
+const HL_RANGE = 30, HL_SPREAD = 0.42, LAMP_OFF = 1.15, FLASH_TIME = 0.6;
+const TREE_CELL = 7, LOG_CELL = 30, STREAM_EVERY = 360, STREAM_W = 2.2, CLEARING = 0.78;
+const FIREFLIES = 40, BIRDS = 8, BIRD_SPEED = 14, BIRD_FLEE = 24;
+const SCARE_RADIUS = 22, SCARE_TIME = 1.6;
+
+function rng(seed) {
+  let a = seed >>> 0;
+  const r = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  r.uniform = (lo, hi) => lo + (hi - lo) * r();
+  return r;
+}
+function hash2(x, y) {
+  let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function vnoise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = hash2(xi, yi), b = hash2(xi + 1, yi), c = hash2(xi, yi + 1), d = hash2(xi + 1, yi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const wrapAngle = (d) => ((d + Math.PI) % TAU + TAU) % TAU - Math.PI;
+
+// ---- the world: road, stream crossings, clearings, trees and fallen logs, all from the seed
+function roadX(y, seed) {
+  return ROAD_AMP[0] * (2 * vnoise(y * ROAD_FREQ[0], seed * 7.3) - 1) +
+         ROAD_AMP[1] * (2 * vnoise(y * ROAD_FREQ[1] + 50, seed * 3.1 + 11) - 1);
+}
+function roadAngle(y, seed) { return Math.atan2(1, roadX(y + 0.5, seed) - roadX(y - 0.5, seed)); }   // tangent heading
+function streamDist(x, y, seed) {           // signed distance (along y) to the nearest stream crossing
+  const k = Math.floor(y / STREAM_EVERY + 0.5);
+  return y - (k * STREAM_EVERY + 120 + 9 * Math.sin(x * 0.06 + k * 1.3 + seed) + 5 * Math.sin(x * 0.023 + k));
+}
+function clearing(x, y, seed) { return vnoise(x * 0.018 + seed * 1.7, y * 0.018) - CLEARING; }   // > 0 inside a clearing
+// The tree of cell (ci, cj): [x, y, radius, kind], or null for a gap, a clearing, the road or the stream.
+function treeAt(ci, cj, seed) {
+  const s = seed * 131;
+  if (hash2(ci + s, cj) < 0.1) return null;
+  const x = (ci + 0.15 + 0.7 * hash2(ci, cj + s)) * TREE_CELL, y = (cj + 0.15 + 0.7 * hash2(ci + 7 + s, cj + 3)) * TREE_CELL;
+  if (clearing(x, y, seed) > 0 || Math.abs(x - roadX(y, seed)) < ROAD_W / 2 + 0.8 || Math.abs(streamDist(x, y, seed)) < STREAM_W + 1) return null;
+  return [x, y, 3 + 1.8 * hash2(ci + 3 * s, cj - 5), hash2(ci - 9, cj + 2 * s)];
+}
+// A fallen log in cell (ci, cj): [x, y, angle, half length], or null.
+function logAt(ci, cj, seed) {
+  if (hash2(ci - 4 * seed, cj + 17) < 0.85) return null;
+  const x = (ci + 0.25 + 0.5 * hash2(ci, cj - 31)) * LOG_CELL, y = (cj + 0.25 + 0.5 * hash2(ci + 5, cj - 2)) * LOG_CELL;
+  if (Math.abs(x - roadX(y, seed)) < ROAD_W / 2 + 6) return null;
+  return [x, y, hash2(ci + 1, cj + 1) * Math.PI, 3 + 1.5 * hash2(ci - 1, cj)];
+}
+
+// ---- the drive
+function makeSim(aspect, seed = 1, mode = 'night', speed = DEFAULT_SPEED) {
+  const sim = { seed, mode, Wu: WORLD_H * aspect, Hu: WORLD_H, t: 0, r: rng(seed * 977 + 13), target: clamp(speed, 0, SPEED_MAX),
+                car: null, camX: 0, camY: 0, light: 0, hl: 0, flash: 0, flies: [], birds: [], honks: 0 };
+  sim.car = { x: roadX(0, seed), y: 0, h: roadAngle(0, seed), v: sim.target / 3.6, s: 0 };
+  sim.light = lightTarget(sim);
+  sim.hl = headlightsOn(sim) ? 1 : 0;
+  sim.camX = sim.car.x;
+  sim.camY = sim.car.y - WORLD_H * CAM_LEAD;
+  for (let i = 0; i < FIREFLIES; i++) sim.flies.push(spawnFly(sim, i, sim.camY - 5, sim.camY + sim.Hu + 5));
+  for (let i = 0; i < BIRDS; i++) sim.birds.push(spawnBird(sim, i, sim.camY, sim.camY + sim.Hu + 30));
+  return sim;
+}
+function spawnFly(sim, i, y0, y1) {
+  const r = sim.r;
+  const x = sim.camX + r.uniform(-sim.Wu / 2, sim.Wu / 2), y = r.uniform(y0, y1);
+  return { i, x, y, vx: 0, vy: 0, ph: r() * TAU, seed: r() * 100, period: r.uniform(1.8, 3.6), glow: 0, scared: 0 };
+}
+function spawnBird(sim, i, y0, y1) {
+  const r = sim.r;
+  const x = sim.camX + r.uniform(-sim.Wu / 2, sim.Wu / 2), y = r.uniform(y0, y1);
+  return { i, x, y, h: r() * TAU, vx: 0, vy: 0, mode: 'perch', timer: r.uniform(3, 14), flap: r() * TAU, scared: 0 };
+}
+
+function lightTarget(sim) {              // 0 is night, 1 is full day
+  if (sim.mode === 'night') return 0;
+  if (sim.mode === 'day') return 1;
+  const c = sim.t % CYCLE;
+  return ss(20, 30, c) * (1 - ss(60, 70, c));
+}
+function timeName(sim) {
+  if (sim.mode !== 'auto') return sim.mode;
+  const c = sim.t % CYCLE;
+  return c < 20 ? 'night' : c < 30 ? 'dawn' : c < 60 ? 'day' : c < 70 ? 'dusk' : 'night';
+}
+const headlightsOn = (sim) => sim.light < HEADLIGHT_DARK;
+function setMode(sim, mode) { if (MODES.includes(mode)) sim.mode = mode; }
+function setSpeed(sim, kmh) { sim.target = clamp(kmh, 0, SPEED_MAX); }
+
+function stepCar(sim, dt) {
+  const c = sim.car, seed = sim.seed;
+  c.v += (sim.target / 3.6 - c.v) * Math.min(1, dt * 0.8);
+  // Steer toward the tangent a little ahead, plus a pull back to the centre line (+ when the centre is to the right).
+  const off = (roadX(c.y, seed) - c.x) * Math.sin(roadAngle(c.y, seed));
+  const want = roadAngle(c.y + 0.15 * c.v, seed) - Math.atan(CTE_GAIN * off / (c.v + 2));
+  c.h += wrapAngle(want - c.h) * Math.min(1, dt * STEER);
+  c.x += Math.cos(c.h) * c.v * dt;
+  c.y += Math.sin(c.h) * c.v * dt;
+  c.s += c.v * dt;
+  // The camera keeps the car 32% up the view and eases sideways toward the road ahead, never losing the car.
+  sim.camY = c.y - WORLD_H * CAM_LEAD;
+  sim.camX += (roadX(c.y + WORLD_H * 0.2, seed) - sim.camX) * Math.min(1, dt * 2);
+  sim.camX = clamp(sim.camX, c.x - (sim.Wu / 2 - 6), c.x + (sim.Wu / 2 - 6));
+}
+function stepFly(f, sim, dt) {
+  f.scared = Math.max(0, f.scared - dt);
+  const wh = f.ph + 2.0 * Math.sin(sim.t * 0.2 + f.seed) + Math.sin(sim.t * 0.7 + f.seed * 2);
+  const k = Math.min(1, dt * (f.scared > 0 ? 0.6 : 1.2));
+  f.vx += (Math.cos(wh) * 2 - f.vx) * k;
+  f.vy += (Math.sin(wh) * 2 - f.vy) * k;
+  f.x += f.vx * dt;
+  f.y += f.vy * dt;
+  const pulse = Math.max(0, Math.sin(TAU * sim.t / f.period + f.ph));
+  f.glow = f.scared > 0 ? 1 : pulse * pulse * pulse;
+}
+function stepBird(b, sim, dt) {
+  b.scared = Math.max(0, b.scared - dt);
+  if (b.mode === 'perch') {
+    b.timer -= dt;
+    if (b.timer <= 0) { b.mode = 'fly'; b.vx = Math.cos(b.h) * BIRD_SPEED; b.vy = Math.sin(b.h) * BIRD_SPEED; }
+    return;
+  }
+  b.flap += (b.scared > 0 ? 20 : 11) * dt;
+  b.h += 0.25 * Math.sin(sim.t * 0.7 + b.i * 1.9) * dt;
+  const k = Math.min(1, dt * (b.scared > 0 ? 0.3 : 2));
+  b.vx += (Math.cos(b.h) * BIRD_SPEED - b.vx) * k;
+  b.vy += (Math.sin(b.h) * BIRD_SPEED - b.vy) * k;
+  b.x += b.vx * dt;
+  b.y += b.vy * dt;
+  if (b.scared > 0) b.h = Math.atan2(b.vy, b.vx);
+}
+function stepSim(sim, dt) {
+  sim.t += dt;
+  sim.light += (lightTarget(sim) - sim.light) * Math.min(1, dt * 1.2);
+  sim.hl += ((headlightsOn(sim) ? 1 : 0) - sim.hl) * Math.min(1, dt * 6);
+  sim.flash = Math.max(0, sim.flash - dt);
+  stepCar(sim, dt);
+  const top = sim.camY + sim.Hu;
+  for (let k = 0; k < sim.flies.length; k++) {
+    const f = sim.flies[k];
+    stepFly(f, sim, dt);
+    // Left behind or drifted off the side: it comes back somewhere ahead.
+    if (f.y < sim.camY - 8 || f.y > top + 30 || Math.abs(f.x - sim.camX) > sim.Wu / 2 + 12) sim.flies[k] = spawnFly(sim, f.i, top, top + 15);
+  }
+  for (let k = 0; k < sim.birds.length; k++) {
+    const b = sim.birds[k];
+    stepBird(b, sim, dt);
+    const gone = b.mode === 'fly' ? Math.hypot(b.x - sim.camX, b.y - (sim.camY + sim.Hu / 2)) > Math.max(sim.Wu, sim.Hu) / 2 + 25 : b.y < sim.camY - 10;
+    if (gone) sim.birds[k] = spawnBird(sim, b.i, top + 5, top + 40);
+  }
+}
+
+// Headlight intensity at (x, y): two cones from the front lamps, brighter and longer while the high beams flash.
+function beam(sim) {
+  const f = sim.flash > 0 ? 1 : 0;
+  return [sim.hl + 0.8 * f, HL_RANGE * (1 + 0.6 * f)];
+}
+function headlightAt(sim, x, y) {
+  const c = sim.car, [level, range] = beam(sim);
+  if (level < 0.01) return 0;
+  const ca = Math.cos(c.h), sa = Math.sin(c.h), dx = x - c.x, dy = y - c.y;
+  const f = dx * ca + dy * sa - CAR_L / 2, s = dy * ca - dx * sa;
+  if (f <= 0 || f >= range) return 0;
+  const w = 0.5 + f * HL_SPREAD, q = 1 - f / range;
+  let sum = 0;
+  for (const side of [-1, 1]) {
+    const e = Math.abs(s - side * (LAMP_OFF + f * 0.06)) / w;
+    if (e < 1) sum += 1 - e * e;
+  }
+  return level * q * q * Math.min(1, f / 1.5) * Math.min(1.2, sum);
+}
+
+// A click at (x, y) honks: the high beams flash, and the fireflies (night) or birds (day) near it scatter.
+function honk(sim, x, y) {
+  sim.flash = FLASH_TIME;
+  sim.honks++;
+  let n = 0;
+  if (sim.light < 0.5) {
+    for (const f of sim.flies) {
+      const dx = f.x - x, dy = f.y - y, d = Math.hypot(dx, dy) || 0.01;
+      if (d > SCARE_RADIUS) continue;
+      const imp = 14 * (1 - d / SCARE_RADIUS) + 6;
+      f.vx += dx / d * imp; f.vy += dy / d * imp; f.scared = SCARE_TIME; n++;
+    }
+    return `honk: ${n} fireflies scattered`;
+  }
+  for (const b of sim.birds) {
+    const dx = b.x - x, dy = b.y - y, d = Math.hypot(dx, dy) || 0.01;
+    if (d > SCARE_RADIUS) continue;
+    b.mode = 'fly'; b.scared = SCARE_TIME; b.h = Math.atan2(dy, dx);
+    b.vx = dx / d * BIRD_FLEE; b.vy = dy / d * BIRD_FLEE; n++;
+  }
+  return `honk: ${n} birds flew off`;
+}
+
+const litCount = (sim) => (sim.light < 0.5 ? sim.flies.filter((f) => f.glow > 0.3).length : 0);
+const flyingCount = (sim) => sim.birds.filter((b) => b.mode === 'fly').length;
+function statusText(sim) {
+  const kmh = Math.floor(sim.car.v * 3.6 + 0.5), name = sim.mode === 'auto' ? `${timeName(sim)} (auto)` : sim.mode;
+  const life = sim.light < 0.5 ? `fireflies ${litCount(sim)} lit` : `birds ${flyingCount(sim)} flying`;
+  return `forest drive · ${name} · ${kmh} km/h · ${(sim.car.s / 1000).toFixed(2)} km driven · ${life} · headlights ${headlightsOn(sim) ? 'on' : 'off'}`;
+}
+
+// ---- drawing as points: push(x, y, r, g, b, size, layer). Layer 0 is under the canopy (the car), 1 above it
+// (fireflies, birds), 2 is soft additive glow. Sizes are in metres.
+const CAR_BODY = [0.16, 0.5, 0.86], CAR_ROOF = [0.9, 0.92, 0.95], CAR_GLASS = [0.2, 0.3, 0.42];
+const HEADLAMP = [1.0, 0.86, 0.25], TAILLAMP = [1.0, 0.08, 0.04];
+function emit(sim, push) {
+  const c = sim.car, ca = Math.cos(c.h), sa = Math.sin(c.h), amb = 0.3 + 0.7 * sim.light, on = sim.hl + (sim.flash > 0 ? 1 : 0);
+  const at = (lx, ly) => [c.x + lx * ca - ly * sa, c.y + lx * sa + ly * ca];
+  const hl = CAR_L / 2, hw = CAR_W / 2;
+  for (let lx = -hl + 0.15; lx < hl; lx += 0.35) {
+    for (let ly = -hw + 0.15; ly < hw; ly += 0.35) {
+      const ex = Math.max(0, Math.abs(lx) - (hl - 0.6)), ey = Math.max(0, Math.abs(ly) - (hw - 0.6));
+      if (ex * ex + ey * ey > 0.36) continue;                            // rounded corners
+      const side = Math.abs(ly), inner = side < hw - 0.45;
+      let col, k = amb;
+      if (lx > hl - 0.45 && side > hw - 1.15 && side < hw - 0.2) { col = HEADLAMP; k = 0.35 + 0.65 * Math.min(1, on); }
+      else if (lx < -hl + 0.4 && side > hw - 1.05 && side < hw - 0.2) { col = TAILLAMP; k = 0.55 + 0.45 * (1 - sim.light); }
+      else if (inner && lx > 0.6 && lx < 1.7) col = CAR_GLASS;
+      else if (inner && lx > -2.5 && lx < -1.8) col = CAR_GLASS;
+      else if (inner && lx >= -1.8 && lx <= 0.6) col = CAR_ROOF;
+      else { col = CAR_BODY; k = amb * (side > hw - 0.3 ? 0.75 : 1); }
+      const [x, y] = at(lx, ly);
+      push(x, y, col[0] * k, col[1] * k, col[2] * k, 0.45, 0);
+    }
+  }
+  const dark = 1 - sim.light;
+  for (const side of [-1, 1]) {
+    const [tx, ty] = at(-hl - 0.6, side * (hw - 0.6));
+    push(tx, ty, 0.55 * (0.3 + 0.7 * dark), 0.03, 0.02, 5, 2);
+    if (on > 0.05) { const [fx, fy] = at(hl + 0.4, side * (hw - 0.6)); push(fx, fy, 0.5 * Math.min(1, on), 0.42 * Math.min(1, on), 0.15 * Math.min(1, on), 3, 2); }
+  }
+  if (dark > 0.03) {
+    for (const f of sim.flies) {
+      const g = f.glow * dark;
+      push(f.x, f.y, 0.5 * 0.22 * g, 0.85 * 0.22 * g, 0.15 * 0.22 * g, 4.5 * (0.5 + f.glow), 2);
+    }
+    for (const f of sim.flies) {
+      const k = (0.2 + 0.8 * f.glow) * dark;
+      push(f.x, f.y, 0.85 * k, 1.0 * k, 0.3 * k, 0.8, 1);
+    }
+  }
+  if (sim.light > 0.03) {
+    const k = sim.light;
+    for (const b of sim.birds) {
+      if (b.mode === 'perch') { push(b.x, b.y, 0.95 * k, 0.93 * k, 0.86 * k, 0.7, 1); continue; }
+      const bc = Math.cos(b.h), bs = Math.sin(b.h), open = 0.35 + 0.65 * Math.abs(Math.cos(b.flap));
+      for (let l = -0.6; l <= 0.61; l += 0.4) push(b.x + l * bc, b.y + l * bs, 0.95 * k, 0.93 * k, 0.86 * k, 0.55, 1);
+      for (const side of [-1, 1]) {
+        for (let l = 0.4; l <= 2.3; l += 0.45) {
+          const lx = -0.3 * l, ly = side * l * open, tip = l > 1.8 ? 0.45 : 1;
+          push(b.x + lx * bc - ly * bs, b.y + lx * bs + ly * bc, 0.95 * k * tip, 0.93 * k * tip, 0.86 * k * tip, 0.5, 1);
+        }
+      }
+    }
+  }
+}
+// SIM-END
+
+// ---------- config ----------
+const params = new URLSearchParams(location.search);
+const RAMP = ' .,:-~=+*vxo%#&W@';
+const CELL_SIZES = [4, 5, 6, 8, 10];
+const SEED = 1;
+const MAX_POINTS = 4000, MAX_GLOW = 200;
+// Colour management off before the first THREE.Color is built, so colours reach the shaders unchanged.
+THREE.ColorManagement.enabled = false;
+const BG = new THREE.Color(0x04060e);
+
+const state = {
+  mode: MODES.includes(params.get('time')) ? params.get('time') : 'night',
+  speed: DEFAULT_SPEED, paused: false, cellIdx: 1, recording: false,
+};
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+if (reduceMotion.matches) state.paused = true;
+
+// ---------- renderer + ASCII pass ----------
+const canvas = document.getElementById('c');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: false });
+} catch (err) {
+  document.getElementById('nogl').hidden = false;
+  throw err;
+}
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+
+let rt = null, grid = { cols: 1, rows: 1, cw: 8, ch: 14 }, aspect = 1;
+const asciiUniforms = {
+  uScene: { value: null }, uAtlas: { value: null }, uGrid: { value: new THREE.Vector2() },
+  uCell: { value: new THREE.Vector2() }, uCount: { value: RAMP.length }, uBg: { value: BG },
+};
+const asciiMat = new THREE.ShaderMaterial({
+  uniforms: asciiUniforms,
+  vertexShader: `void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+  fragmentShader: `
+    uniform sampler2D uScene, uAtlas; uniform vec2 uGrid, uCell; uniform float uCount; uniform vec3 uBg;
+    void main(){
+      vec2 cell = floor(gl_FragCoord.xy / uCell);
+      vec3 c = texture2D(uScene, (cell + 0.5) / uGrid).rgb;
+      float lum = max(max(c.r, c.g), c.b);
+      float idx = floor(clamp(pow(lum, 0.75) * 1.1, 0.0, 0.999) * uCount);
+      vec2 local = fract(gl_FragCoord.xy / uCell);
+      float g = texture2D(uAtlas, vec2((idx + local.x) / uCount, local.y)).a;
+      vec3 col = c / max(lum, 1e-3) * (0.45 + 0.75 * lum);
+      gl_FragColor = vec4(mix(uBg, col, g), 1.0);
+    }`,
+  depthTest: false, depthWrite: false,
+});
+const asciiScene = new THREE.Scene();
+asciiScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), asciiMat));
+const screenCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+function buildAtlas(cw, ch) {
+  const cv = document.createElement('canvas');
+  cv.width = cw * RAMP.length; cv.height = ch;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `bold ${Math.round(ch * 0.82)}px Menlo, Consolas, "DejaVu Sans Mono", monospace`;
+  [...RAMP].forEach((s, i) => ctx.fillText(s, i * cw + cw / 2, ch / 2 + 1));
+  const tex = new THREE.CanvasTexture(cv);
+  tex.minFilter = tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  return tex;
+}
+
+// ---------- forest scene: ground (with headlights), car, canopy, fireflies and birds, glow ----------
+// The shaders use a GLSL port of the SIM block's hash2, vnoise, roadX, streamDist, clearing, treeAt and logAt
+// (unsigned 32-bit maths, as in WebGL 2), so the trees and the road sit where the simulation and the terminal put them.
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x000000);
+const camera = new THREE.OrthographicCamera(0, 1, WORLD_H, 0, -1, 1);
+const F = (v) => (Number.isInteger(v) ? `${v}.0` : String(v));   // a JS number as a GLSL float literal
+
+const forestUniforms = {
+  uOrigin: { value: new THREE.Vector2() }, uSize: { value: new THREE.Vector2(1, WORLD_H) },
+  uLight: { value: 0 }, uCar: { value: new THREE.Vector3() }, uBeam: { value: new THREE.Vector2() },
+};
+const forestCommon = `
+  precision highp float; precision highp int;
+  uniform vec2 uOrigin, uSize, uBeam; uniform vec3 uCar; uniform float uLight;
+  varying vec2 vUv;
+  const int SEED = ${SEED};
+  float hash2(int x, int y){ uint h = uint(x) * 374761393u + uint(y) * 668265263u; h = (h ^ (h >> 13u)) * 1274126177u;
+    return float(h ^ (h >> 16u)) / 4294967296.0; }
+  float vnoise(float x, float y){ float xi = floor(x), yi = floor(y), xf = x - xi, yf = y - yi;
+    float u = xf * xf * (3.0 - 2.0 * xf), v = yf * yf * (3.0 - 2.0 * yf); int X = int(xi), Y = int(yi);
+    float a = hash2(X, Y), b = hash2(X + 1, Y), c = hash2(X, Y + 1), d = hash2(X + 1, Y + 1);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; }
+  float ss(float a, float b, float x){ float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+  float roadX(float y){ return ${F(ROAD_AMP[0])} * (2.0 * vnoise(y * ${F(ROAD_FREQ[0])}, float(SEED) * 7.3) - 1.0)
+                             + ${F(ROAD_AMP[1])} * (2.0 * vnoise(y * ${F(ROAD_FREQ[1])} + 50.0, float(SEED) * 3.1 + 11.0) - 1.0); }
+  float streamDist(float x, float y){ float k = floor(y / ${F(STREAM_EVERY)} + 0.5);
+    return y - (k * ${F(STREAM_EVERY)} + 120.0 + 9.0 * sin(x * 0.06 + k * 1.3 + float(SEED)) + 5.0 * sin(x * 0.023 + k)); }
+  float clearing(float x, float y){ return vnoise(x * 0.018 + float(SEED) * 1.7, y * 0.018) - ${F(CLEARING)}; }
+  bool treeAt(int ci, int cj, out vec4 t){
+    int s = SEED * 131;
+    if (hash2(ci + s, cj) < 0.1) return false;
+    float x = (float(ci) + 0.15 + 0.7 * hash2(ci, cj + s)) * ${F(TREE_CELL)}, y = (float(cj) + 0.15 + 0.7 * hash2(ci + 7 + s, cj + 3)) * ${F(TREE_CELL)};
+    if (clearing(x, y) > 0.0 || abs(x - roadX(y)) < ${F(ROAD_W / 2 + 0.8)} || abs(streamDist(x, y)) < ${F(STREAM_W + 1)}) return false;
+    t = vec4(x, y, 3.0 + 1.8 * hash2(ci + 3 * s, cj - 5), hash2(ci - 9, cj + 2 * s));
+    return true;
+  }
+  bool logAt(int ci, int cj, out vec4 l){
+    if (hash2(ci - 4 * SEED, cj + 17) < 0.85) return false;
+    float x = (float(ci) + 0.25 + 0.5 * hash2(ci, cj - 31)) * ${F(LOG_CELL)}, y = (float(cj) + 0.25 + 0.5 * hash2(ci + 5, cj - 2)) * ${F(LOG_CELL)};
+    if (abs(x - roadX(y)) < ${F(ROAD_W / 2 + 6)}) return false;
+    l = vec4(x, y, hash2(ci + 1, cj + 1) * 3.14159265, 3.0 + 1.5 * hash2(ci - 1, cj));
+    return true;
+  }
+  // The top-most canopy over p: its height (0 at the rim, 1 at the crown; 0 means open sky) and its tree.
+  float canopy(vec2 p, out vec4 tree){
+    int ci = int(floor(p.x / ${F(TREE_CELL)})), cj = int(floor(p.y / ${F(TREE_CELL)}));
+    float best = 0.0; tree = vec4(0.0);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec4 t;
+      if (!treeAt(ci + i, cj + j, t)) continue;
+      vec2 d = p - t.xy;
+      float h = 1.0 - length(d) / (t.z * (1.0 + 0.14 * sin(atan(d.y, d.x) * 5.0 + t.w * 40.0)));
+      if (h > best) { best = h; tree = t; }
+    }
+    return best;
+  }
+  float moon(vec2 p){ return ss(0.55, 0.75, vnoise(p.x * 0.045 + 30.0, p.y * 0.045)); }   // moonlight patches
+  const vec3 NIGHT = vec3(0.55, 0.7, 1.2), SUN = vec3(1.05, 1.0, 0.92), HL_WARM = vec3(1.0, 0.9, 0.6);
+  // Dawn and dusk warm the light; the headlight term is computed like headlightAt in the SIM block.
+  vec3 twilight(){ float k = 4.0 * uLight * (1.0 - uLight) * 0.8; return mix(vec3(1.0), vec3(1.25, 0.85, 0.65), k); }
+  float headlight(vec2 p){
+    if (uBeam.x < 0.01) return 0.0;
+    float ca = cos(uCar.z), sa = sin(uCar.z); vec2 d = p - uCar.xy;
+    float f = d.x * ca + d.y * sa - ${F(CAR_L / 2)}, s = d.y * ca - d.x * sa;
+    if (f <= 0.0 || f >= uBeam.y) return 0.0;
+    float w = 0.5 + f * ${F(HL_SPREAD)}, q = 1.0 - f / uBeam.y, sum = 0.0;
+    for (int k = 0; k < 2; k++) {
+      float side = k == 0 ? -1.0 : 1.0;
+      float e = abs(s - side * (${F(LAMP_OFF)} + f * 0.06)) / w;
+      if (e < 1.0) sum += 1.0 - e * e;
+    }
+    return uBeam.x * q * q * min(1.0, f / 1.5) * min(1.2, sum);
+  }
+`;
+const forestVert = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const groundMat = new THREE.ShaderMaterial({
+  uniforms: forestUniforms, vertexShader: forestVert, depthTest: false, depthWrite: false,
+  fragmentShader: forestCommon + `
+    void main(){
+      vec2 p = uOrigin + vUv * uSize;
+      float n = vnoise(p.x * 0.7, p.y * 0.7), n2 = vnoise(p.x * 2.3 + 9.0, p.y * 2.3);
+      vec3 alb = mix(vec3(0.06, 0.09, 0.035), vec3(0.13, 0.15, 0.06), n) * (0.8 + 0.4 * n2);     // forest floor
+      float cl = clearing(p.x, p.y);
+      if (cl > -0.04) {                                                                          // meadow
+        vec3 g = vec3(0.2, 0.36, 0.1) * (0.75 + 0.5 * n2);
+        if (hash2(int(floor(p.x * 1.5)), int(floor(p.y * 1.5))) > 0.975) g = vec3(0.9, 0.82, 0.35);
+        alb = mix(alb, g, ss(-0.04, 0.02, cl));
+      }
+      vec4 lg;
+      if (logAt(int(floor(p.x / ${F(LOG_CELL)})), int(floor(p.y / ${F(LOG_CELL)})), lg)) {     // fallen log
+        vec2 d = p - lg.xy; float along = d.x * cos(lg.z) + d.y * sin(lg.z), across = d.y * cos(lg.z) - d.x * sin(lg.z);
+        if (abs(along) < lg.w && abs(across) < 0.6) {
+          alb = abs(along) > lg.w - 0.25 ? vec3(0.55, 0.42, 0.26) : vec3(0.3, 0.2, 0.11) * (0.75 + 0.5 * vnoise(along * 3.0, across * 6.0));
+        }
+      }
+      float sd = abs(streamDist(p.x, p.y)), sw = ${F(STREAM_W)} + 0.8 * (n - 0.5);
+      if (sd < sw + 0.8) alb = vec3(0.16, 0.13, 0.07) * (0.8 + 0.4 * n2);                       // muddy bank
+      if (sd < sw) alb = mix(vec3(0.06, 0.18, 0.26), vec3(0.14, 0.32, 0.4), n2);                // stream
+      float dx = abs(p.x - roadX(p.y)), edge = ${F(ROAD_W / 2)} + 0.7 * (n - 0.5);   // ("half" is reserved in GLSL ES 3.00)
+      if (dx < edge) {
+        if (sd < ${F(STREAM_W)} + 1.2) {                                                         // plank bridge
+          float plank = floor(p.y * 1.25);
+          alb = vec3(0.42, 0.29, 0.16) * (fract(p.y * 1.25) < 0.15 ? 0.55 : 0.9 + 0.2 * hash2(int(plank), 3));
+          if (dx > edge - 0.4) alb = vec3(0.3, 0.2, 0.12);
+        } else {                                                                                 // dirt road
+          alb = vec3(0.44, 0.34, 0.21) * (0.82 + 0.3 * n2);
+          if (abs(dx - 1.6) < 0.35) alb *= 0.72;                                                 // wheel ruts
+          if (dx < 0.35) alb = mix(alb, vec3(0.24, 0.3, 0.12), 0.7);                             // grass on the crown
+          if (edge - dx < 0.5) alb *= 0.8;
+        }
+      }
+      // Day: canopy shadows fall to the lower right, with dapples of sun through the leaves.
+      vec4 t;
+      float cov = ss(0.0, 0.15, canopy(p + vec2(-2.4, 1.8), t)) * (1.0 - 0.8 * ss(0.62, 0.72, vnoise(p.x * 0.9, p.y * 0.9 + 5.0)));
+      vec3 day = alb * (1.0 - 0.55 * cov) * SUN;
+      vec3 night = alb * (0.1 + 0.55 * moon(p)) * NIGHT;
+      vec3 col = mix(night, day, uLight) * twilight() + headlight(p) * (HL_WARM * 0.18 + alb * 1.4);
+      gl_FragColor = vec4(col, 1.0);
+    }`,
+});
+const canopyMat = new THREE.ShaderMaterial({
+  uniforms: forestUniforms, vertexShader: forestVert, depthTest: false, depthWrite: false, transparent: true,
+  fragmentShader: forestCommon + `
+    void main(){
+      vec2 p = uOrigin + vUv * uSize;
+      vec4 t;
+      float h = canopy(p, t);
+      if (h <= 0.0) discard;
+      vec2 d = (p - t.xy) / t.z;
+      float lit = clamp(dot(d, vec2(-0.6, 0.8)) * 0.8 + 0.2 + 0.4 * h, 0.0, 1.0);   // the sun side (upper left) and the crown are brighter
+      float tex = 0.6 * vnoise(p.x * 1.6 + t.w * 40.0, p.y * 1.6) + 0.4 * vnoise(p.x * 3.7, p.y * 3.7 + 20.0);
+      float tone = clamp(0.15 + 0.55 * lit + 0.6 * (tex - 0.5), 0.0, 1.0);
+      vec3 lo = vec3(0.03, 0.12, 0.04), hi = vec3(0.2, 0.46, 0.12);                   // broadleaf
+      if (t.w > 0.85) { lo = vec3(0.08, 0.18, 0.05); hi = vec3(0.45, 0.6, 0.16); }     // pale young trees
+      else if (t.w > 0.6) { lo = vec3(0.02, 0.09, 0.06); hi = vec3(0.08, 0.3, 0.15); } // dark conifers
+      vec3 alb = mix(lo, hi, tone) * (0.7 + 0.3 * ss(0.0, 0.25, h));
+      vec3 day = alb * SUN;
+      if (tex > 0.72 && lit > 0.5) day += vec3(0.2, 0.2, 0.08);                         // sun flecks
+      vec3 night = alb * (0.1 + 0.5 * moon(p)) * NIGHT;
+      vec3 col = mix(night, day, uLight) * twilight() + headlight(p) * (HL_WARM * 0.1 + alb * 0.8);
+      gl_FragColor = vec4(col, 1.0);
+    }`,
+});
+const groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), groundMat);
+const canopyMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), canopyMat);
+groundMesh.renderOrder = 0; canopyMesh.renderOrder = 2;
+for (const m of [groundMesh, canopyMesh]) m.frustumCulled = false;
+scene.add(groundMesh, canopyMesh);
+
+const pointUniforms = { uPx: { value: 1 } };
+function makeLayer(max, soft) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(max * 3), 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(max * 3), 3));
+  geo.setAttribute('size', new THREE.BufferAttribute(new Float32Array(max), 1));
+  geo.setDrawRange(0, 0);
+  const mat = new THREE.ShaderMaterial({
+    uniforms: pointUniforms, depthTest: false, depthWrite: false,
+    transparent: soft, blending: soft ? THREE.AdditiveBlending : THREE.NormalBlending,
+    vertexShader: `
+      attribute vec3 color; attribute float size; uniform float uPx; varying vec3 vCol;
+      void main(){ vCol = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = max(1.0, size * uPx); }`,
+    fragmentShader: soft
+      ? `varying vec3 vCol; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; gl_FragColor = vec4(vCol * pow(1.0 - r, 2.0), 1.0); }`
+      : `varying vec3 vCol; void main(){ if (length(gl_PointCoord - 0.5) > 0.5) discard; gl_FragColor = vec4(vCol, 1.0); }`,
+  });
+  const pts = new THREE.Points(geo, mat);
+  pts.frustumCulled = false;
+  pts.userData.n = 0;
+  return pts;
+}
+const layers = [makeLayer(MAX_POINTS, false), makeLayer(MAX_POINTS, false), makeLayer(MAX_GLOW, true)];
+layers[0].renderOrder = 1; layers[1].renderOrder = 3; layers[2].renderOrder = 4;
+scene.add(...layers);
+
+// Points are stored relative to the view's bottom-left corner, so float32 keeps them sharp however far the drive goes.
+let originX = 0, originY = 0;
+function pushPoint(x, y, r, g, b, size, layer) {
+  const L = layers[layer], geo = L.geometry, n = L.userData.n;
+  if (n >= geo.attributes.size.count) return;
+  geo.attributes.position.array.set([x - originX, y - originY, 0], n * 3);
+  geo.attributes.color.array.set([r, g, b], n * 3);
+  geo.attributes.size.array[n] = size;
+  L.userData.n = n + 1;
+}
+function uploadPoints() {
+  for (const L of layers) L.userData.n = 0;
+  emit(sim, pushPoint);
+  for (const L of layers) {
+    const geo = L.geometry;
+    geo.setDrawRange(0, L.userData.n);
+    for (const k of ['position', 'color', 'size']) geo.attributes[k].needsUpdate = true;
+  }
+}
+
+// ---------- simulation state ----------
+let sim = makeSim(1, SEED, state.mode, state.speed);
+let lastHonk = '';
+
+// The camera and the two forest quads cover [0, Wu] x [0, Hu] around the view origin; the shaders get the world origin.
+function syncView() {
+  originX = sim.camX - sim.Wu / 2; originY = sim.camY;
+  forestUniforms.uOrigin.value.set(originX, originY);
+  forestUniforms.uSize.value.set(sim.Wu, sim.Hu);
+  forestUniforms.uLight.value = sim.light;
+  forestUniforms.uCar.value.set(sim.car.x, sim.car.y, sim.car.h);
+  forestUniforms.uBeam.value.set(...beam(sim));
+  for (const m of [groundMesh, canopyMesh]) { m.scale.set(sim.Wu, sim.Hu, 1); m.position.set(sim.Wu / 2, sim.Hu / 2, 0); }
+  camera.left = 0; camera.right = sim.Wu; camera.top = sim.Hu; camera.bottom = 0;
+  camera.updateProjectionMatrix();
+}
+function restart() {
+  sim = makeSim(aspect, SEED, state.mode, state.speed);
+  lastHonk = '';
+}
+function setTime(mode) {
+  if (!MODES.includes(mode)) return;
+  state.mode = mode;
+  setMode(sim, mode);
+}
+function changeSpeed(kmh) {
+  state.speed = clamp(Math.round(kmh / SPEED_STEP) * SPEED_STEP, 0, SPEED_MAX);
+  setSpeed(sim, state.speed);
+}
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight, dpr = renderer.getPixelRatio();
+  renderer.setSize(w, h, false);
+  const size = CELL_SIZES[state.cellIdx];
+  const cw = Math.round(size * dpr), ch = Math.round(size * 1.75 * dpr);
+  const cols = Math.ceil((w * dpr) / cw), rows = Math.ceil((h * dpr) / ch);
+  grid = { cols, rows, cw, ch };
+  // 2 texels per cell across and 3.5 down, so a texel is square on screen and round points stay round.
+  const rw = cols * 2, rh = Math.round(rows * 3.5);
+  if (rt) rt.dispose();
+  rt = new THREE.WebGLRenderTarget(rw, rh, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
+  asciiUniforms.uScene.value = rt.texture;
+  if (asciiUniforms.uAtlas.value) asciiUniforms.uAtlas.value.dispose();
+  asciiUniforms.uAtlas.value = buildAtlas(cw, ch);
+  asciiUniforms.uGrid.value.set(cols, rows);
+  asciiUniforms.uCell.value.set(cw, ch);
+  pointUniforms.uPx.value = rh / WORLD_H;
+  aspect = (cols * cw) / (rows * ch);
+  sim.Wu = WORLD_H * aspect;          // the world stays put; the view just gets wider or narrower
+}
+
+// ---------- screenshot + recording ----------
+let wantShot = false, recorder = null, chunks = [];
+function download(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function toggleRecord() {
+  if (recorder) { recorder.stop(); return; }
+  if (typeof MediaRecorder === 'undefined') return;
+  const stream = canvas.captureStream(30);
+  const type = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m));
+  if (!type) return;
+  recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8e6 });
+  chunks = [];
+  recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  recorder.onstop = () => {
+    download(new Blob(chunks, { type }), `forest-drive.${type.startsWith('video/mp4') ? 'mp4' : 'webm'}`);
+    recorder = null; state.recording = false;
+    syncPanel();
+  };
+  recorder.start(); state.recording = true;
+}
+
+// ---------- input ----------
+const hint = document.getElementById('hint');
+const hideHint = () => hint.classList.add('gone');
+function honkAt(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  const x = sim.camX - sim.Wu / 2 + (clientX - rect.left) / rect.width * sim.Wu;
+  const y = sim.camY + (1 - (clientY - rect.top) / rect.height) * sim.Hu;
+  lastHonk = honk(sim, x, y);
+}
+canvas.addEventListener('pointerdown', (e) => { hideHint(); canvas.focus(); honkAt(e.clientX, e.clientY); });
+window.addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  // A focused panel button or slider keeps Space, Enter and the arrows for itself.
+  const inControl = e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement;
+  if (inControl && (k === ' ' || k === 'enter' || k.startsWith('arrow'))) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  hideHint();
+  if (k === ' ') { state.paused = !state.paused; e.preventDefault(); }
+  else if (k === 'r') restart();
+  else if (k === 'd') setTime(MODES[(MODES.indexOf(state.mode) + 1) % MODES.length]);
+  else if (k === 'h') { state.cellIdx = (state.cellIdx + 1) % CELL_SIZES.length; resize(); }
+  else if (k === '+' || k === '=') changeSpeed(state.speed + SPEED_STEP);
+  else if (k === '-' || k === '_') changeSpeed(state.speed - SPEED_STEP);
+  else if (k === 's') wantShot = true;
+  else if (k === 'v') toggleRecord();
+  else return;
+  syncPanel();
+});
+window.addEventListener('resize', resize);
+
+/* ---------- panel ---------- */
+const menu = document.getElementById('menu');
+const panel = document.getElementById('panel');
+const cellInput = document.getElementById('cell'), cellOut = document.getElementById('cell-v');
+const speedInput = document.getElementById('speed'), speedOut = document.getElementById('speed-v');
+const recBtn = document.getElementById('rec');
+panel.addEventListener('submit', (e) => e.preventDefault());
+menu.addEventListener('click', () => {
+  const open = panel.hidden;
+  panel.hidden = !open;
+  menu.setAttribute('aria-expanded', String(open));
+});
+for (const b of panel.querySelectorAll('[data-mode]')) {
+  b.addEventListener('click', () => { setTime(b.dataset.mode); syncPanel(); });
+}
+cellInput.max = String(CELL_SIZES.length - 1);
+cellInput.addEventListener('input', () => { state.cellIdx = Number(cellInput.value); resize(); syncPanel(); });
+speedInput.max = String(SPEED_MAX); speedInput.step = String(SPEED_STEP);
+speedInput.addEventListener('input', () => { changeSpeed(Number(speedInput.value)); syncPanel(); });
+document.getElementById('shot').addEventListener('click', () => { wantShot = true; });
+recBtn.addEventListener('click', () => { toggleRecord(); syncPanel(); });
+
+// Keys and buttons change the same state; this copies it back into the panel.
+function syncPanel() {
+  for (const b of panel.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode));
+  cellInput.value = String(state.cellIdx);
+  cellOut.textContent = `${CELL_SIZES[state.cellIdx]} px`;
+  speedInput.value = String(state.speed);
+  speedOut.textContent = `${state.speed} km/h`;
+  recBtn.setAttribute('aria-pressed', String(state.recording));
+}
+
+// ---------- overlays ----------
+const hudBL = document.getElementById('hud-bl'), hudTR = document.getElementById('hud-tr'),
+      hudTL = document.getElementById('hud-tl'), visitsEl = document.getElementById('visits');
+function statusLine() {
+  const second = `index.html · ${CELL_SIZES[state.cellIdx]}px cells · grid ${grid.cols}×${grid.rows}${state.paused ? ' · paused' : ''}${lastHonk ? ` · last click ${lastHonk}` : ''}`;
+  return `${statusText(sim)}\n${second}`;
+}
+function updateOverlays() {
+  hudBL.textContent = statusLine();
+  hudTR.textContent = `◆ t ${sim.t.toFixed(2).padStart(5, '0')}s`;
+  hudTL.textContent = state.recording ? '● REC (V to stop)' : '';
+  // The visit counter shares the top-left with the REC line, so it steps aside while a recording runs.
+  visitsEl.hidden = state.recording || !visitsEl.textContent;
+}
+
+// ---------- loop ----------
+function draw() {
+  syncView();
+  uploadPoints();
+  renderer.setRenderTarget(rt); renderer.render(scene, camera);
+  renderer.setRenderTarget(null); renderer.render(asciiScene, screenCam);
+  if (wantShot) { wantShot = false; canvas.toBlob((b) => b && download(b, 'forest-drive.png')); }
+  updateOverlays();
+}
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (!state.paused) stepSim(sim, dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+
+resize();
+restart();
+syncPanel();
+requestAnimationFrame(frame);
+// Test hook. drawAt(t) restarts the drive, runs it to t seconds in 1/30 s steps, pauses and draws that frame
+// (background tabs throttle requestAnimationFrame).
+window.__drive = { state, sim: () => sim, setTime, changeSpeed, honk: (x, y) => honk(sim, x, y), grid: () => grid,
+  drawAt: (t) => { restart(); while (sim.t + 1e-9 < t) stepSim(sim, Math.min(1 / 30, t - sim.t)); state.paused = true; draw(); return hudBL.textContent; } };
+
+// visit counter: one visit per browser per day, counted by functions/api/visits.js on Cloudflare.
+// If the counter cannot be reached (for example on a local server) it stays hidden.
+(async function showVisits() {
+  const el = document.getElementById('visits');
+  const key = 'forestdrive-visit-day';
+  const today = new Date().toISOString().slice(0, 10);
+  let counted = false;
+  try { counted = localStorage.getItem(key) === today; } catch (e) { /* storage blocked: count once per load */ }
+  try {
+    const res = await fetch('/api/visits', { method: counted ? 'GET' : 'POST', headers: { accept: 'application/json' } });
+    if (!res.ok) return;
+    const { count } = await res.json();
+    if (!Number.isFinite(count)) return;
+    try { localStorage.setItem(key, today); } catch (e) { /* fine */ }
+    el.textContent = `${new Intl.NumberFormat('en-US').format(count)} ${count === 1 ? 'visit' : 'visits'}`;
+    el.hidden = state.recording;   // updateOverlays owns this from here on, once per frame
+  } catch (e) { /* no counter: nothing to show */ }
+})();
+</script>
+</body>
+</html>
